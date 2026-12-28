@@ -34,8 +34,8 @@
         <div class="panel-head map-head">
           <div class="search-wrap">
             <label class="sr-only" for="countrySearch">Search any country</label>
-            <input id="countrySearch" class="search-input" type="search" placeholder="Search 168 countries (e.g. Turkey, Kenya, India...)" autocomplete="off" />
-            <div class="search-results" id="searchResults" hidden></div>
+            <input id="countrySearch" class="search-input" type="search" placeholder="Search 168 countries (e.g. Kenya, Nigeria, India...)" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchResults" autocomplete="off" />
+            <div class="search-results" id="searchResults" role="listbox" hidden></div>
           </div>
           <div class="legend-wrap" aria-label="Map color scale">
             <span class="legend-label">Local Impact (months of GDP/cap)</span>
@@ -57,8 +57,8 @@
           <svg id="worldMapSvg" viewBox="0 0 960 448" role="img" aria-label="Interactive choropleth world map showing relative impact of a child's first portfolio"></svg>
           <div class="atlas-callout" id="atlasCallout" aria-live="polite">
             <span class="atlas-kicker" id="atlasRank">SELECTED COUNTRY</span>
-            <strong class="atlas-title" id="atlasCountry">Turkey</strong>
-            <span class="atlas-meta" id="atlasMeta">0.36 mo of local GDP/cap · 2025</span>
+            <strong class="atlas-title" id="atlasCountry">Kenya</strong>
+            <span class="atlas-meta" id="atlasMeta">2.82 mo of local GDP/cap (2025)</span>
           </div>
           <div class="map-tooltip" id="mapTooltip" hidden></div>
         </div>
@@ -87,12 +87,12 @@
       <article class="panel explorer-panel">
         <div class="country-banner">
           <div>
-            <div class="country-kicker" id="countryRegion">Europe &amp; Central Asia · TUR</div>
-            <h2 class="country-name" id="countryName">Turkey</h2>
+            <div class="country-kicker" id="countryRegion">Sub-Saharan Africa · KEN</div>
+            <h2 class="country-name" id="countryName">Kenya</h2>
           </div>
           <div class="gdp-badge">
             <span class="gdp-label" id="gdpYearLabel">World Bank GDP/cap (2025)</span>
-            <strong class="gdp-val" id="countryGdpVal">$18,664</strong>
+            <strong class="gdp-val" id="countryGdpVal">$2,363</strong>
           </div>
         </div>
 
@@ -146,7 +146,7 @@
           </div>
           <div class="kpi-card kpi-emerald">
             <span class="kpi-label" id="impactLabel">Local Economic Weight</span>
-            <strong class="kpi-big" id="impactMonths">0.36 mo</strong>
+            <strong class="kpi-big" id="impactMonths">2.82 mo</strong>
             <span class="kpi-sub" id="impactDetail">of local per-capita GDP (2025)</span>
           </div>
         </div>
@@ -167,6 +167,70 @@
         </div>
         <div class="copy-toast" id="copyToast" aria-live="polite"></div>
       </article>
+    </section>
+
+    <section class="panel h2h-panel" id="headToHeadPanel" aria-label="Compare two countries side by side">
+      <div class="section-head h2h-head">
+        <div>
+          <span class="section-kicker">SIDE-BY-SIDE COUNTRY COMPARE</span>
+          <h2 class="section-title" id="h2hTitle">Same $100 Gift: Kenya vs. United States</h2>
+        </div>
+        <div class="h2h-controls">
+          <label class="h2h-select-label" for="compareSelect">Compare with</label>
+          <select id="compareSelect" class="h2h-select" aria-label="Select comparison country"></select>
+          <button type="button" class="btn btn-ghost btn-sm" id="swapCompareBtn" title="Swap selected and comparison countries">⇄ Swap</button>
+        </div>
+      </div>
+
+      <div class="h2h-grid">
+        <div class="h2h-card h2h-card-primary" id="h2hCardA">
+          <div class="h2h-card-top">
+            <div>
+              <span class="h2h-tag h2h-tag-gold">SELECTED COUNTRY</span>
+              <h3 class="h2h-country" id="h2hNameA">Kenya</h3>
+              <span class="h2h-region" id="h2hRegionA">Sub-Saharan Africa · KEN</span>
+            </div>
+            <div class="h2h-weight-box">
+              <strong class="h2h-weight h2h-weight-gold" id="h2hMonthsA">2.82 mo</strong>
+              <span class="h2h-weight-sub">of local GDP/cap</span>
+            </div>
+          </div>
+          <div class="h2h-metrics">
+            <div class="h2h-metric"><span>Gift Today</span><strong id="h2hGiftA">$100</strong></div>
+            <div class="h2h-metric"><span id="h2hProjLabelA">Projected (Age 18)</span><strong id="h2hProjA">$556</strong></div>
+            <div class="h2h-metric"><span id="h2hGdpLabelA">GDP/cap (2025)</span><strong id="h2hGdpA">$2,363</strong></div>
+          </div>
+          <div class="h2h-bar-track"><div class="h2h-bar-fill h2h-bar-gold" id="h2hBarA" style="width:100%"></div></div>
+        </div>
+
+        <div class="h2h-center" aria-live="polite">
+          <span class="h2h-mult-kicker">LOCAL WEIGHT MULTIPLIER</span>
+          <strong class="h2h-mult-val" id="h2hMultiplier">38.1×</strong>
+          <p class="h2h-mult-copy" id="h2hMultiplierCopy"><strong>38.1× stronger</strong> local economic weight in Kenya than in United States</p>
+        </div>
+
+        <div class="h2h-card h2h-card-secondary" id="h2hCardB">
+          <div class="h2h-card-top">
+            <div>
+              <span class="h2h-tag h2h-tag-emerald">COMPARISON COUNTRY</span>
+              <h3 class="h2h-country" id="h2hNameB">United States</h3>
+              <span class="h2h-region" id="h2hRegionB">North America · USA</span>
+            </div>
+            <div class="h2h-weight-box">
+              <strong class="h2h-weight h2h-weight-emerald" id="h2hMonthsB">0.07 mo</strong>
+              <span class="h2h-weight-sub">of local GDP/cap</span>
+            </div>
+          </div>
+          <div class="h2h-metrics">
+            <div class="h2h-metric"><span>Gift Today</span><strong id="h2hGiftB">$100</strong></div>
+            <div class="h2h-metric"><span id="h2hProjLabelB">Projected (Age 18)</span><strong id="h2hProjB">$556</strong></div>
+            <div class="h2h-metric"><span id="h2hGdpLabelB">GDP/cap (2025)</span><strong id="h2hGdpB">$90,027</strong></div>
+          </div>
+          <div class="h2h-bar-track"><div class="h2h-bar-fill h2h-bar-emerald" id="h2hBarB" style="width:4%"></div></div>
+        </div>
+      </div>
+
+      <p class="h2h-thesis">Same compounded dollar portfolio — vastly different local economic head start depending on where a child grows up.</p>
     </section>
 
     <section class="panel compare-panel" aria-label="Same gift across the world comparison">

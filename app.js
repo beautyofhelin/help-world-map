@@ -5,20 +5,26 @@
   const DEX_URL = "https://api.dexscreener.com/latest/dex/tokens/" + HELP_MINT;
   const RPC_URL = "https://solana-rpc.publicnode.com";
   const GIFT_PRESETS = [10, 25, 50, 100, 250, 500, 1000];
-  const COMPARE_IDS = ["NGA", "KEN", "IND", "PHL", "IDN", "BRA", "TUR", "USA"];
+  const QUICK_ORDER = ["KEN", "NGA", "IND", "BRA", "PHL", "IDN", "MEX", "USA"];
+  const COMPARE_IDS = ["KEN", "NGA", "IND", "PHL", "IDN", "BRA", "MEX", "USA"];
 
   const COUNTRIES = Array.isArray(window.WORLD_COUNTRIES) ? window.WORLD_COUNTRIES : [];
-  const BY_ID = new Map(COUNTRIES.map((c) => [c.id, c]));
-  const GDP_SORTED = COUNTRIES.filter((c) => c.gdp).slice().sort((a, b) => a.gdp - b.gdp);
+  const GDP_COUNTRIES = COUNTRIES.filter((c) => c.gdp && c.gdp > 0);
+  const BY_ID = new Map(GDP_COUNTRIES.map((c) => [c.id, c]));
+  const GDP_SORTED = GDP_COUNTRIES.slice().sort((a, b) => a.gdp - b.gdp);
+  const ALPHA_SORTED = GDP_COUNTRIES.slice().sort((a, b) => a.name.localeCompare(b.name));
 
   const state = {
-    selectedId: BY_ID.has("TUR") ? "TUR" : (COUNTRIES[0] ? COUNTRIES[0].id : "USA"),
+    selectedId: BY_ID.has("KEN") ? "KEN" : (GDP_COUNTRIES[0] ? GDP_COUNTRIES[0].id : "USA"),
+    compareId: BY_ID.has("USA") ? "USA" : (GDP_COUNTRIES[1] ? GDP_COUNTRIES[1].id : "KEN"),
     regionFilter: "ALL",
     gift: 100,
     ageNow: 0,
     targetAge: 18,
     rate: 0.10,
     rateLabel: "S&P 500 Historical Nominal (~10%/yr)",
+    searchIndex: -1,
+    searchMatches: [],
     live: {
       priceUsd: null, marketCap: null, fdv: null, liquidity: null, vol24h: null,
       change24h: null, buys24h: null, sells24h: null, dexId: null, pairUrl: null,
@@ -40,7 +46,7 @@
     return [W * 0.5 + x * sx, H * 0.58 - y * sy];
   }
 
-  // Antimeridian-safe path builder (never draws horizontal streaks across ±180 deg)
+  // Antimeridian-safe path builder (never draws horizontal streaks across +/-180 deg)
   function ringToPath(ring) {
     if (!ring || ring.length < 2) return "";
     let d = "";
@@ -104,9 +110,16 @@
   }
 
   function fmtMonths(m) {
-    if (m === null || m === undefined) return "N/A";
+    if (m === null || m === undefined || Number.isNaN(m)) return "N/A";
     if (m >= 10) return m.toFixed(1) + " mo";
     return m.toFixed(2) + " mo";
+  }
+
+  function fmtMultiplier(m) {
+    if (m === null || m === undefined || Number.isNaN(m)) return "1.0×";
+    if (m >= 100) return m.toFixed(0) + "×";
+    if (m >= 10) return m.toFixed(1) + "×";
+    return m.toFixed(2) + "×";
   }
 
   function timeAgo(unixSec) {
@@ -116,6 +129,17 @@
     if (diff < 3600) return Math.floor(diff / 60) + "m ago";
     if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
     return Math.floor(diff / 86400) + "d ago";
+  }
+
+  function normalizeSearch(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/\brep\.?\b/g, "republic")
+      .replace(/\bherz\.?\b/g, "herzegovina")
+      .replace(/\bis\.?\b/g, "islands")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   const mapSvg = document.getElementById("worldMapSvg");
@@ -153,12 +177,40 @@
   const compareGridEl = document.getElementById("compareGrid");
   const copyToastEl = document.getElementById("copyToast");
 
-  const pathById = new Map();
+  // Side-by-side compare elements
+  const h2hTitleEl = document.getElementById("h2hTitle");
+  const compareSelectEl = document.getElementById("compareSelect");
+  const swapCompareBtn = document.getElementById("swapCompareBtn");
+  const h2hNameA = document.getElementById("h2hNameA");
+  const h2hRegionA = document.getElementById("h2hRegionA");
+  const h2hMonthsA = document.getElementById("h2hMonthsA");
+  const h2hGiftA = document.getElementById("h2hGiftA");
+  const h2hProjLabelA = document.getElementById("h2hProjLabelA");
+  const h2hProjA = document.getElementById("h2hProjA");
+  const h2hGdpLabelA = document.getElementById("h2hGdpLabelA");
+  const h2hGdpA = document.getElementById("h2hGdpA");
+  const h2hBarA = document.getElementById("h2hBarA");
+  const h2hNameB = document.getElementById("h2hNameB");
+  const h2hRegionB = document.getElementById("h2hRegionB");
+  const h2hMonthsB = document.getElementById("h2hMonthsB");
+  const h2hGiftB = document.getElementById("h2hGiftB");
+  const h2hProjLabelB = document.getElementById("h2hProjLabelB");
+  const h2hProjB = document.getElementById("h2hProjB");
+  const h2hGdpLabelB = document.getElementById("h2hGdpLabelB");
+  const h2hGdpB = document.getElementById("h2hGdpB");
+  const h2hBarB = document.getElementById("h2hBarB");
+  const h2hMultiplierEl = document.getElementById("h2hMultiplier");
+  const h2hMultiplierCopyEl = document.getElementById("h2hMultiplierCopy");
+
+  const mapEntries = [];
   let beaconGroup = null;
+  let compareBeaconGroup = null;
 
   function buildWorldMap() {
     const ns = "http://www.w3.org/2000/svg";
     mapSvg.innerHTML = "";
+    mapEntries.length = 0;
+
     const outlinePts = [];
     for (let lat = -58; lat <= 84; lat += 4) outlinePts.push([-180, lat]);
     for (let lon = -180; lon <= 180; lon += 10) outlinePts.push([lon, 84]);
@@ -200,27 +252,64 @@
     mapSvg.appendChild(gratGroup);
 
     const countryGroup = document.createElementNS(ns, "g");
-    for (const c of COUNTRIES) {
+    for (let i = 0; i < COUNTRIES.length; i++) {
+      const c = COUNTRIES[i];
       const path = document.createElementNS(ns, "path");
       path.setAttribute("d", polygonsToPath(c.polygons));
       path.setAttribute("data-id", c.id);
+      path.setAttribute("data-name", c.name);
       path.setAttribute("class", c.gdp ? "country-path" : "country-path no-gdp");
       if (c.gdp) {
         path.addEventListener("click", () => selectCountry(c.id));
         path.addEventListener("mousemove", (ev) => showTooltip(ev, c));
         path.addEventListener("mouseleave", hideTooltip);
+      } else {
+        path.addEventListener("click", (ev) => {
+          showTooltip(ev, c);
+          showToast("No World Bank GDP/cap figure available for " + c.name + ".");
+        });
+        path.addEventListener("mousemove", (ev) => showTooltip(ev, c));
+        path.addEventListener("mouseleave", hideTooltip);
       }
       countryGroup.appendChild(path);
-      pathById.set(c.id, path);
+      mapEntries.push({ country: c, path: path });
     }
     mapSvg.appendChild(countryGroup);
 
+    compareBeaconGroup = document.createElementNS(ns, "g");
+    compareBeaconGroup.setAttribute("id", "compareBeaconGroup");
+    compareBeaconGroup.innerHTML = '<circle class="compare-ring" r="7.5"></circle><circle class="compare-dot" r="2.8"></circle>';
+    mapSvg.appendChild(compareBeaconGroup);
+
     beaconGroup = document.createElementNS(ns, "g");
-    beaconGroup.innerHTML = '<circle class="beacon-ring" r="9"></circle><circle class="beacon-dot" r="3.6"></circle>';
+    beaconGroup.setAttribute("id", "selectedBeaconGroup");
+    beaconGroup.innerHTML = '<circle class="beacon-pulse" r="9"></circle><circle class="beacon-ring" r="8.5"></circle><circle class="beacon-dot" r="3.6"></circle>';
     mapSvg.appendChild(beaconGroup);
   }
 
+  function positionTooltip(ev) {
+    const rect = mapStage.getBoundingClientRect();
+    let left = ev.clientX - rect.left + 14;
+    let top = ev.clientY - rect.top - 12;
+    const tipW = mapTooltip.offsetWidth || 215;
+    const tipH = mapTooltip.offsetHeight || 96;
+    if (left + tipW + 8 > rect.width) left = ev.clientX - rect.left - tipW - 14;
+    if (left < 8) left = 8;
+    if (top + tipH + 8 > rect.height) top = rect.height - tipH - 8;
+    if (top < 8) top = 8;
+    mapTooltip.style.left = left + "px";
+    mapTooltip.style.top = top + "px";
+  }
+
   function showTooltip(ev, country) {
+    if (!country.gdp) {
+      mapTooltip.innerHTML =
+        '<div class="tt-name">' + country.name + "</div>" +
+        '<div class="tt-muted">No World Bank GDP/cap figure available</div>';
+      mapTooltip.hidden = false;
+      positionTooltip(ev);
+      return;
+    }
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
     const mo = monthsOfGdp(proj, country.gdp);
@@ -230,24 +319,16 @@
       '<div class="tt-row"><span>Age ' + state.targetAge + " value</span><strong>" + fmtUsd(proj) + "</strong></div>" +
       '<div class="tt-row"><span>Local weight</span><strong class="em">' + fmtMonths(mo) + " of GDP/cap</strong></div>";
     mapTooltip.hidden = false;
-    const rect = mapStage.getBoundingClientRect();
-    let left = ev.clientX - rect.left + 14;
-    let top = ev.clientY - rect.top - 12;
-    if (left + 210 > rect.width) left = ev.clientX - rect.left - 210;
-    if (top + 96 > rect.height) top = rect.height - 102;
-    if (top < 8) top = 8;
-    mapTooltip.style.left = left + "px";
-    mapTooltip.style.top = top + "px";
+    positionTooltip(ev);
   }
 
   function hideTooltip() { mapTooltip.hidden = true; }
 
   function buildQuickPills() {
-    const quick = COUNTRIES.filter((c) => c.quick);
-    const order = ["TUR", "KEN", "NGA", "IND", "BRA", "PHL", "IDN", "MEX", "USA"];
-    quick.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     quickPills.innerHTML = "";
-    for (const c of quick) {
+    for (const id of QUICK_ORDER) {
+      const c = BY_ID.get(id);
+      if (!c) continue;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pill-btn";
@@ -258,11 +339,38 @@
     }
   }
 
+  function buildCompareSelect() {
+    compareSelectEl.innerHTML = "";
+    for (const c of ALPHA_SORTED) {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.name + " (" + fmtUsd(c.gdp) + ")";
+      if (c.id === state.compareId) opt.selected = true;
+      compareSelectEl.appendChild(opt);
+    }
+  }
+
+  compareSelectEl.addEventListener("change", () => {
+    if (BY_ID.has(compareSelectEl.value)) {
+      state.compareId = compareSelectEl.value;
+      renderMap();
+      renderHeadToHead();
+    }
+  });
+
+  swapCompareBtn.addEventListener("click", () => {
+    const prevSel = state.selectedId;
+    state.selectedId = state.compareId;
+    state.compareId = prevSel;
+    compareSelectEl.value = state.compareId;
+    renderAll();
+  });
+
   function renderFeaturedStrip() {
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
-    const list = COUNTRIES
-      .filter((c) => c.featured && c.gdp && (state.regionFilter === "ALL" || c.region === state.regionFilter))
+    const list = GDP_COUNTRIES
+      .filter((c) => c.featured && (state.regionFilter === "ALL" || c.region === state.regionFilter))
       .sort((a, b) => a.gdp - b.gdp);
     featuredStrip.innerHTML = "";
     for (const c of list) {
@@ -301,29 +409,109 @@
     }
   }
 
-  countrySearch.addEventListener("input", () => {
-    const q = countrySearch.value.trim().toLowerCase();
-    if (!q) { searchResults.hidden = true; searchResults.innerHTML = ""; return; }
-    const matches = COUNTRIES.filter((c) => c.gdp && (c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q))).slice(0, 8);
-    if (!matches.length) { searchResults.hidden = true; return; }
+  function closeSearchDropdown() {
+    searchResults.hidden = true;
+    countrySearch.setAttribute("aria-expanded", "false");
+    state.searchIndex = -1;
+    state.searchMatches = [];
+  }
+
+  function updateSearchHighlight() {
+    const items = searchResults.querySelectorAll(".search-item");
+    items.forEach((el, idx) => {
+      const isAct = idx === state.searchIndex;
+      el.classList.toggle("active", isAct);
+      el.setAttribute("aria-selected", isAct ? "true" : "false");
+      if (isAct) el.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  function renderSearchDropdown() {
+    const raw = countrySearch.value.trim();
+    const q = normalizeSearch(raw);
+    if (!q) {
+      searchResults.innerHTML = "";
+      closeSearchDropdown();
+      return;
+    }
+    const yrs = yearsHorizon();
+    const proj = compoundValue(state.gift, state.rate, yrs);
+    const matches = ALPHA_SORTED.filter((c) => {
+      const hay = normalizeSearch(c.name + " " + c.id + " " + (c.region || ""));
+      return hay.includes(q);
+    }).slice(0, 10);
+
+    state.searchMatches = matches;
+    state.searchIndex = matches.length ? 0 : -1;
     searchResults.innerHTML = "";
-    for (const c of matches) {
+
+    if (!matches.length) {
+      searchResults.innerHTML = '<div class="search-empty">No matching country in World Bank dataset</div>';
+      searchResults.hidden = false;
+      countrySearch.setAttribute("aria-expanded", "true");
+      return;
+    }
+
+    matches.forEach((c, idx) => {
+      const mo = monthsOfGdp(proj, c.gdp);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "search-item";
-      btn.innerHTML = "<span>" + c.name + "</span><small>" + fmtUsd(c.gdp) + " (" + c.gdpYear + ")</small>";
+      btn.className = "search-item" + (idx === 0 ? " active" : "");
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+      btn.innerHTML =
+        '<span class="search-item-main"><span class="search-item-name">' + c.name + "</span>" +
+        '<span class="search-item-region">' + (c.region || c.id) + "</span></span>" +
+        '<span class="search-item-meta"><span class="search-item-impact">' + fmtMonths(mo) + "</span>" +
+        "<small>" + fmtUsd(c.gdp) + " (" + c.gdpYear + ")</small></span>";
+      btn.addEventListener("mouseenter", () => {
+        state.searchIndex = idx;
+        updateSearchHighlight();
+      });
       btn.addEventListener("click", () => {
         selectCountry(c.id);
         countrySearch.value = "";
-        searchResults.hidden = true;
+        closeSearchDropdown();
       });
       searchResults.appendChild(btn);
-    }
+    });
     searchResults.hidden = false;
+    countrySearch.setAttribute("aria-expanded", "true");
+  }
+
+  countrySearch.addEventListener("input", renderSearchDropdown);
+  countrySearch.addEventListener("focus", () => {
+    if (countrySearch.value.trim()) renderSearchDropdown();
+  });
+  countrySearch.addEventListener("keydown", (e) => {
+    if (searchResults.hidden || !state.searchMatches.length) {
+      if (e.key === "Escape") { countrySearch.value = ""; closeSearchDropdown(); }
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      state.searchIndex = (state.searchIndex + 1) % state.searchMatches.length;
+      updateSearchHighlight();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      state.searchIndex = (state.searchIndex - 1 + state.searchMatches.length) % state.searchMatches.length;
+      updateSearchHighlight();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const pick = state.searchMatches[Math.max(0, state.searchIndex)];
+      if (pick) {
+        selectCountry(pick.id);
+        countrySearch.value = "";
+        closeSearchDropdown();
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeSearchDropdown();
+    }
   });
 
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".search-wrap")) searchResults.hidden = true;
+    if (!e.target.closest(".search-wrap")) closeSearchDropdown();
   });
 
   giftSlider.addEventListener("input", () => { state.gift = Number(giftSlider.value); renderAll(); });
@@ -360,12 +548,14 @@
   function renderMap() {
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
-    for (const c of COUNTRIES) {
-      const path = pathById.get(c.id);
-      if (!path) continue;
+    for (const entry of mapEntries) {
+      const c = entry.country;
+      const path = entry.path;
       if (c.gdp) path.style.fill = choroplethColor(monthsOfGdp(proj, c.gdp));
-      path.classList.toggle("selected", c.id === state.selectedId);
+      path.classList.toggle("selected", Boolean(c.gdp && c.id === state.selectedId));
+      path.classList.toggle("compared", Boolean(c.gdp && c.id === state.compareId && c.id !== state.selectedId));
     }
+
     const sel = BY_ID.get(state.selectedId);
     if (sel && beaconGroup) {
       const pt = projectNE1(sel.centroid[0], sel.centroid[1]);
@@ -376,6 +566,18 @@
       atlasCountryEl.textContent = sel.name;
       atlasMetaEl.textContent = fmtMonths(mo) + " of local GDP/cap (" + sel.gdpYear + ")";
     }
+
+    const cmp = BY_ID.get(state.compareId);
+    if (cmp && compareBeaconGroup) {
+      if (cmp.id === state.selectedId) {
+        compareBeaconGroup.style.display = "none";
+      } else {
+        const cpt = projectNE1(cmp.centroid[0], cmp.centroid[1]);
+        compareBeaconGroup.setAttribute("transform", "translate(" + cpt[0].toFixed(1) + ", " + cpt[1].toFixed(1) + ")");
+        compareBeaconGroup.style.display = "block";
+      }
+    }
+
     for (const btn of quickPills.querySelectorAll(".pill-btn")) {
       btn.classList.toggle("active", btn.dataset.id === state.selectedId);
     }
@@ -414,17 +616,24 @@
       "compounds to <strong>" + fmtUsd(proj) + "</strong> by age " + state.targetAge + " at " + (state.rate * 100).toFixed(0) + "%/yr — " +
       "equal to <strong>" + fmtMonths(mo) + "</strong> (" + pctAnnual + "%) of " + c.name + "'s annual per-capita GDP.";
 
-    renderGrowthChart(yrs, proj);
+    renderGrowthChart(yrs, proj, c);
   }
 
-  function renderGrowthChart(yrs, finalVal) {
+  function renderGrowthChart(yrs, finalVal, country) {
     const W = 460, H = 152, padL = 48, padR = 16, padT = 14, padB = 24;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const currentYear = new Date().getFullYear();
     const pts = [];
     for (let i = 0; i <= yrs; i++) {
-      pts.push({ i: i, age: state.ageNow + i, calYear: currentYear + i, val: compoundValue(state.gift, state.rate, i) });
+      const val = compoundValue(state.gift, state.rate, i);
+      pts.push({
+        i: i,
+        age: state.ageNow + i,
+        calYear: currentYear + i,
+        val: val,
+        mo: monthsOfGdp(val, country.gdp)
+      });
     }
     const maxY = Math.max(finalVal * 1.1, state.gift * 1.4);
     const xOf = (i) => padL + (i / yrs) * plotW;
@@ -453,19 +662,21 @@
       '<text x="' + (padL - 6) + '" y="' + (padT + plotH + 3) + '" text-anchor="end" fill="#707d8c" font-size="10">$0</text>',
       '<text x="' + padL + '" y="' + (H - 6) + '" text-anchor="start" fill="#9aa5b1" font-size="10.2">Age ' + state.ageNow + " (" + currentYear + ")</text>",
       '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" fill="#eccb89" font-size="10.2">Age ' + state.targetAge + " (" + (currentYear + yrs) + ")</text>",
-      '<g id="chartHoverGroup" style="display:none"><line id="hoverVLine" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="rgba(236,203,137,0.45)" stroke-dasharray="3 3" /><circle id="hoverDot" r="4.5" fill="#34c78a" stroke="#0b1016" stroke-width="1.5" /></g>',
-      '<rect id="chartHitRect" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair" />'
+      '<g id="chartHoverGroup" style="display:none"><line id="hoverVLine" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="rgba(236,203,137,0.55)" stroke-dasharray="3 3" /><circle id="hoverDot" r="4.8" fill="#34c78a" stroke="#0b1016" stroke-width="1.5" /></g>',
+      '<rect id="chartHitRect" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;touch-action:none" />'
     ].join("");
 
     const hit = growthChartSvg.querySelector("#chartHitRect");
     const hg = growthChartSvg.querySelector("#chartHoverGroup");
     const vl = growthChartSvg.querySelector("#hoverVLine");
     const hd = growthChartSvg.querySelector("#hoverDot");
-    chartHoverReadout.textContent = "Age " + state.targetAge + ": " + fmtUsd(finalVal);
+    const defaultLabel = "Age " + state.targetAge + " (" + (currentYear + yrs) + "): " + fmtUsd(finalVal) + " · " + fmtMonths(monthsOfGdp(finalVal, country.gdp));
+    chartHoverReadout.textContent = defaultLabel;
 
-    hit.addEventListener("mousemove", (ev) => {
+    function scrubAtClientX(clientX) {
       const rect = hit.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+      if (!rect.width) return;
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
       const idx = Math.round(ratio * yrs);
       const p = pts[idx];
       const cx = xOf(idx).toFixed(1);
@@ -473,12 +684,72 @@
       vl.setAttribute("x1", cx); vl.setAttribute("x2", cx);
       hd.setAttribute("cx", cx); hd.setAttribute("cy", cy);
       hg.style.display = "block";
-      chartHoverReadout.textContent = "Age " + p.age + " (" + p.calYear + "): " + fmtUsd(p.val);
-    });
-    hit.addEventListener("mouseleave", () => {
+      chartHoverReadout.textContent = "Age " + p.age + " (" + p.calYear + "): " + fmtUsd(p.val) + " · " + fmtMonths(p.mo);
+    }
+
+    function resetScrub() {
       hg.style.display = "none";
-      chartHoverReadout.textContent = "Age " + state.targetAge + ": " + fmtUsd(finalVal);
-    });
+      chartHoverReadout.textContent = defaultLabel;
+    }
+
+    hit.addEventListener("mousemove", (ev) => scrubAtClientX(ev.clientX));
+    hit.addEventListener("mouseleave", resetScrub);
+    hit.addEventListener("touchstart", (ev) => {
+      if (ev.touches && ev.touches[0]) scrubAtClientX(ev.touches[0].clientX);
+    }, { passive: true });
+    hit.addEventListener("touchmove", (ev) => {
+      if (ev.touches && ev.touches[0]) scrubAtClientX(ev.touches[0].clientX);
+    }, { passive: true });
+    hit.addEventListener("touchend", resetScrub);
+  }
+
+  function renderHeadToHead() {
+    const a = BY_ID.get(state.selectedId);
+    const b = BY_ID.get(state.compareId);
+    if (!a || !b) return;
+    const yrs = yearsHorizon();
+    const proj = compoundValue(state.gift, state.rate, yrs);
+    const moA = monthsOfGdp(proj, a.gdp);
+    const moB = monthsOfGdp(proj, b.gdp);
+    const maxMo = Math.max(moA || 0.01, moB || 0.01, 0.01);
+
+    h2hTitleEl.textContent = "Same " + fmtUsd(state.gift) + " Gift: " + a.name + " vs. " + b.name;
+    compareSelectEl.value = b.id;
+
+    h2hNameA.textContent = a.name;
+    h2hRegionA.textContent = (a.region ? a.region + " · " : "") + a.id;
+    h2hMonthsA.textContent = fmtMonths(moA);
+    h2hGiftA.textContent = fmtUsd(state.gift);
+    h2hProjLabelA.textContent = "Projected (Age " + state.targetAge + ")";
+    h2hProjA.textContent = fmtUsd(proj);
+    h2hGdpLabelA.textContent = "GDP/cap (" + a.gdpYear + ")";
+    h2hGdpA.textContent = fmtUsd(a.gdp);
+    h2hBarA.style.width = Math.max(4, Math.round((moA / maxMo) * 100)) + "%";
+
+    h2hNameB.textContent = b.name;
+    h2hRegionB.textContent = (b.region ? b.region + " · " : "") + b.id;
+    h2hMonthsB.textContent = fmtMonths(moB);
+    h2hGiftB.textContent = fmtUsd(state.gift);
+    h2hProjLabelB.textContent = "Projected (Age " + state.targetAge + ")";
+    h2hProjB.textContent = fmtUsd(proj);
+    h2hGdpLabelB.textContent = "GDP/cap (" + b.gdpYear + ")";
+    h2hGdpB.textContent = fmtUsd(b.gdp);
+    h2hBarB.style.width = Math.max(4, Math.round((moB / maxMo) * 100)) + "%";
+
+    if (a.id === b.id || !moA || !moB) {
+      h2hMultiplierEl.textContent = "1.0×";
+      h2hMultiplierCopyEl.innerHTML = "Same country selected on both sides — pick another country to compare.";
+    } else if (moA >= moB) {
+      const ratio = moA / moB;
+      h2hMultiplierEl.textContent = fmtMultiplier(ratio);
+      h2hMultiplierCopyEl.innerHTML =
+        "<strong>" + fmtMultiplier(ratio) + " stronger</strong> local economic weight in <strong>" + a.name + "</strong> than in <strong>" + b.name + "</strong>";
+    } else {
+      const ratio = moB / moA;
+      h2hMultiplierEl.textContent = fmtMultiplier(ratio);
+      h2hMultiplierCopyEl.innerHTML =
+        "<strong>" + fmtMultiplier(ratio) + " stronger</strong> local economic weight in <strong>" + b.name + "</strong> than in <strong>" + a.name + "</strong>";
+    }
   }
 
   function renderComparison() {
@@ -490,102 +761,111 @@
     if (!ids.includes(state.selectedId) && selCountry && selCountry.gdp) {
       ids[ids.length - 1] = state.selectedId;
     }
-    const rows = ids
-      .map((id) => BY_ID.get(id))
-      .filter((c) => c && c.gdp)
-      .map((c) => ({ c: c, mo: monthsOfGdp(proj, c.gdp) }))
-      .sort((a, b) => b.mo - a.mo);
-    const maxMo = Math.max.apply(null, rows.map((r) => r.mo).concat([0.1]));
+    const items = ids.map((id) => BY_ID.get(id)).filter((c) => c && c.gdp);
+    const maxMo = Math.max(...items.map((c) => monthsOfGdp(proj, c.gdp) || 0.1), 0.1);
+
     compareGridEl.innerHTML = "";
-    for (const row of rows) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "cmp-card" + (row.c.id === state.selectedId ? " active" : "");
-      const pct = Math.max(4, Math.min(100, (row.mo / maxMo) * 100));
-      btn.innerHTML =
-        '<div class="cmp-top"><span class="cmp-name">' + row.c.name + '</span><span class="cmp-months">' + fmtMonths(row.mo) + "</span></div>" +
+    for (const c of items) {
+      const mo = monthsOfGdp(proj, c.gdp);
+      const pct = Math.min(100, Math.max(4, (mo / maxMo) * 100));
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "cmp-card" + (c.id === state.selectedId ? " active" : "");
+      card.innerHTML =
+        '<div class="cmp-top"><span class="cmp-name">' + c.name + '</span><span class="cmp-months">' + fmtMonths(mo) + "</span></div>" +
         '<div class="cmp-bar-bg"><div class="cmp-bar-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
-        '<div class="cmp-sub">GDP/cap: ' + fmtUsd(row.c.gdp) + " (" + row.c.gdpYear + ")</div>";
-      btn.addEventListener("click", () => selectCountry(row.c.id));
-      compareGridEl.appendChild(btn);
+        '<div class="cmp-sub">GDP/cap ' + fmtUsd(c.gdp) + " (" + c.gdpYear + ")</div>";
+      card.addEventListener("click", () => selectCountry(c.id));
+      compareGridEl.appendChild(card);
     }
+  }
+
+  async function rpcCall(method, params) {
+    const res = await fetch(RPC_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params })
+    });
+    if (!res.ok) throw new Error("RPC " + res.status);
+    const json = await res.json();
+    if (json.error) throw new Error(json.error.message || "RPC error");
+    return json.result;
   }
 
   async function fetchLiveHelp() {
-    const stampEl = document.getElementById("liveUpdated");
-    stampEl.textContent = "Syncing live…";
-    const results = await Promise.allSettled([
-      fetch(DEX_URL).then((r) => r.json()),
-      fetch(RPC_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [HELP_MINT, { encoding: "jsonParsed" }] })
-      }).then((r) => r.json()),
-      fetch(RPC_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "getSignaturesForAddress", params: [HELP_MINT, { limit: 7 }] })
-      }).then((r) => r.json())
-    ]);
+    const liveUpdatedEl = document.getElementById("liveUpdated");
+    const liveDot = document.getElementById("liveDot");
+    liveUpdatedEl.textContent = "Syncing live…";
+    try {
+      const [dexRes, acctRes, sigsRes] = await Promise.all([
+        fetch(DEX_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        rpcCall("getAccountInfo", [HELP_MINT, { encoding: "jsonParsed" }]).catch(() => null),
+        rpcCall("getSignaturesForAddress", [HELP_MINT, { limit: 8 }]).catch(() => null)
+      ]);
 
-    const dexResult = results[0], acctResult = results[1], sigsResult = results[2];
-    if (dexResult.status === "fulfilled" && dexResult.value && Array.isArray(dexResult.value.pairs) && dexResult.value.pairs.length) {
-      const pairs = dexResult.value.pairs.slice().sort((a, b) => ((b.liquidity && b.liquidity.usd) || 0) - ((a.liquidity && a.liquidity.usd) || 0));
-      const top = pairs[0];
-      state.live.priceUsd = Number(top.priceUsd);
-      state.live.marketCap = top.marketCap != null ? top.marketCap : (top.fdv != null ? top.fdv : null);
-      state.live.fdv = top.fdv != null ? top.fdv : null;
-      state.live.liquidity = top.liquidity ? top.liquidity.usd : null;
-      state.live.vol24h = top.volume ? top.volume.h24 : null;
-      state.live.change24h = top.priceChange ? top.priceChange.h24 : null;
-      state.live.buys24h = top.txns && top.txns.h24 ? top.txns.h24.buys : null;
-      state.live.sells24h = top.txns && top.txns.h24 ? top.txns.h24.sells : null;
-      state.live.dexId = top.dexId || "Solana DEX";
-      state.live.pairUrl = top.url || null;
-      state.live.pools = pairs.slice(0, 5);
+      if (dexRes && Array.isArray(dexRes.pairs) && dexRes.pairs.length) {
+        const sorted = dexRes.pairs.slice().sort((a, b) => ((b.liquidity && b.liquidity.usd) || 0) - ((a.liquidity && a.liquidity.usd) || 0));
+        const top = sorted[0];
+        state.live.priceUsd = Number(top.priceUsd);
+        state.live.marketCap = top.marketCap || top.fdv || null;
+        state.live.fdv = top.fdv || null;
+        state.live.liquidity = sorted.reduce((sum, p) => sum + ((p.liquidity && p.liquidity.usd) || 0), 0);
+        state.live.vol24h = sorted.reduce((sum, p) => sum + ((p.volume && p.volume.h24) || 0), 0);
+        state.live.change24h = top.priceChange && top.priceChange.h24 !== undefined ? Number(top.priceChange.h24) : null;
+        state.live.buys24h = sorted.reduce((sum, p) => sum + ((p.txns && p.txns.h24 && p.txns.h24.buys) || 0), 0);
+        state.live.sells24h = sorted.reduce((sum, p) => sum + ((p.txns && p.txns.h24 && p.txns.h24.sells) || 0), 0);
+        state.live.dexId = top.dexId || "Solana DEX";
+        state.live.pairUrl = top.url || ("https://dexscreener.com/solana/" + HELP_MINT);
+        state.live.pools = sorted.slice(0, 5);
+      }
+
+      if (acctRes && acctRes.value && acctRes.value.data && acctRes.value.data.parsed && acctRes.value.data.parsed.info) {
+        const info = acctRes.value.data.parsed.info;
+        state.live.decimals = info.decimals || 6;
+        state.live.supply = Number(info.supply) / Math.pow(10, state.live.decimals);
+        state.live.mintAuthority = info.mintAuthority;
+        state.live.freezeAuthority = info.freezeAuthority;
+      }
+
+      if (Array.isArray(sigsRes)) {
+        state.live.txs = sigsRes.slice(0, 7);
+      }
+
+      renderLiveHelp();
+      const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      liveUpdatedEl.textContent = "Live · " + nowStr;
+      liveDot.style.background = "#34c78a";
+    } catch (_err) {
+      liveUpdatedEl.textContent = "Live feed delayed · retry";
+      liveDot.style.background = "#d8b16a";
     }
-
-    if (acctResult.status === "fulfilled" && acctResult.value && acctResult.value.result && acctResult.value.result.value && acctResult.value.result.value.data && acctResult.value.result.value.data.parsed) {
-      const info = acctResult.value.result.value.data.parsed.info;
-      const dec = Number(info.decimals != null ? info.decimals : 6);
-      state.live.decimals = dec;
-      state.live.supply = Number(info.supply) / Math.pow(10, dec);
-      state.live.mintAuthority = info.mintAuthority;
-      state.live.freezeAuthority = info.freezeAuthority;
-    }
-
-    if (sigsResult.status === "fulfilled" && sigsResult.value && Array.isArray(sigsResult.value.result)) {
-      state.live.txs = sigsResult.value.result;
-    }
-
-    renderLivePanel();
-    const now = new Date();
-    stampEl.textContent = "Live · " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   }
 
-  function renderLivePanel() {
+  function renderLiveHelp() {
     const L = state.live;
     document.getElementById("helpPrice").textContent = fmtPrice(L.priceUsd);
-    const chgEl = document.getElementById("helpChange24h");
+    const chEl = document.getElementById("helpChange24h");
     if (L.change24h !== null) {
-      const sign = L.change24h >= 0 ? "+" : "";
-      chgEl.textContent = "24h: " + sign + L.change24h.toFixed(2) + "%";
-      chgEl.className = "stat-s " + (L.change24h >= 0 ? "up" : "down");
+      chEl.textContent = (L.change24h >= 0 ? "+" : "") + L.change24h.toFixed(2) + "% (24h)";
+      chEl.className = "stat-s " + (L.change24h >= 0 ? "up" : "down");
     }
     document.getElementById("helpMcap").textContent = fmtCompactUsd(L.marketCap);
-    document.getElementById("helpFdv").textContent = "FDV: " + fmtCompactUsd(L.fdv);
+    document.getElementById("helpFdv").textContent = "FDV " + fmtCompactUsd(L.fdv);
     document.getElementById("helpVol24h").textContent = fmtCompactUsd(L.vol24h);
-    if (L.buys24h !== null && L.sells24h !== null) {
-      document.getElementById("helpTxns24h").textContent = L.buys24h.toLocaleString() + " buys · " + L.sells24h.toLocaleString() + " sells";
-      const tot = Math.max(1, L.buys24h + L.sells24h);
-      document.getElementById("pressureBuys").style.width = ((L.buys24h / tot) * 100).toFixed(1) + "%";
+
+    const totalTx = (L.buys24h || 0) + (L.sells24h || 0);
+    document.getElementById("helpTxns24h").textContent = totalTx
+      ? (L.buys24h.toLocaleString("en-US") + " buys · " + L.sells24h.toLocaleString("en-US") + " sells")
+      : "24h swaps";
+    if (totalTx > 0) {
+      document.getElementById("pressureBuys").style.width = Math.round((L.buys24h / totalTx) * 100) + "%";
     }
+
     document.getElementById("helpLiq").textContent = fmtCompactUsd(L.liquidity);
-    document.getElementById("helpDexLabel").textContent = L.dexId ? ("Top pool: " + L.dexId) : "Primary pool";
-    if (L.pairUrl) document.getElementById("dexLink").href = L.pairUrl;
+    document.getElementById("helpDexLabel").textContent = (L.pools.length || 1) + " active pools · " + (L.dexId || "DEX");
 
     if (L.supply !== null) {
-      document.getElementById("helpSupply").textContent = (L.supply / 1e6).toFixed(2) + "M";
+      document.getElementById("helpSupply").textContent = (L.supply / 1e6).toFixed(2) + "M HELP";
       const ma = L.mintAuthority ? "Active" : "Revoked";
       const fa = L.freezeAuthority ? "Active" : "Revoked";
       document.getElementById("helpAuthorities").textContent = "Mint: " + ma + " · Freeze: " + fa;
@@ -621,40 +901,52 @@
     }
   }
 
-  // --- v2 High-Craft 1200x675 Canvas Share Card (with Real Natural Earth World Map Silhouette!) ---
+  function fitFont(ctx, text, weight, maxPx, minPx, family, maxWidth) {
+    let size = maxPx;
+    while (size > minPx) {
+      ctx.font = weight + " " + size + "px " + family;
+      if (ctx.measureText(text).width <= maxWidth) return size;
+      size -= 2;
+    }
+    ctx.font = weight + " " + minPx + "px " + family;
+    return minPx;
+  }
+
   function renderShareCardCanvas() {
     const canvas = document.getElementById("shareCanvas");
     const ctx = canvas.getContext("2d");
     const W = 1200, H = 675;
-    const c = BY_ID.get(state.selectedId);
+    const c = BY_ID.get(state.selectedId) || GDP_COUNTRIES[0];
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
     const mo = monthsOfGdp(proj, c.gdp);
 
+    // Background gradient
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#0a1017");
-    bg.addColorStop(0.55, "#101924");
-    bg.addColorStop(1, "#0a0f15");
+    bg.addColorStop(0, "#0b1118");
+    bg.addColorStop(0.55, "#101a26");
+    bg.addColorStop(1, "#090f15");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    const rad = ctx.createRadialGradient(910, 175, 25, 910, 175, 420);
-    rad.addColorStop(0, "rgba(216, 177, 106, 0.16)");
-    rad.addColorStop(1, "rgba(216, 177, 106, 0)");
-    ctx.fillStyle = rad;
+    // Subtle warm radial glow
+    const glow = ctx.createRadialGradient(260, 120, 20, 260, 120, 420);
+    glow.addColorStop(0, "rgba(216, 177, 106, 0.14)");
+    glow.addColorStop(1, "rgba(216, 177, 106, 0)");
+    ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Outer frame
-    ctx.strokeStyle = "rgba(216, 177, 106, 0.34)";
+    // Outer editorial frame
+    ctx.strokeStyle = "rgba(216, 177, 106, 0.28)";
     ctx.lineWidth = 2;
     ctx.strokeRect(24, 24, W - 48, H - 48);
 
-    // Draw mini Natural Earth world map on top-right (x: 640..1148, y: 46..290)
+    // Draw mini Natural Earth world map on top-right (x: 635..1150, y: 42..288)
     const mapX = 635, mapY = 42, mapW = 515, mapH = 246;
     ctx.save();
     ctx.translate(mapX, mapY);
     for (const country of COUNTRIES) {
-      const isSel = country.id === c.id;
+      const isSel = Boolean(country.gdp && country.id === c.id);
       const cMo = country.gdp ? monthsOfGdp(proj, country.gdp) : null;
       ctx.fillStyle = isSel ? "#e7c278" : (cMo !== null ? choroplethColor(cMo) : "#17222d");
       ctx.strokeStyle = isSel ? "#fff8e7" : "rgba(10, 16, 23, 0.85)";
@@ -676,33 +968,35 @@
       ctx.fill();
       ctx.stroke();
     }
-    // Gold beacon on selected country
     const bPt = projectNE1(c.centroid[0], c.centroid[1], mapW, mapH);
+    ctx.strokeStyle = "rgba(255, 244, 214, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 14, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#fff4d6";
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 8.5, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = "#fff8e7";
     ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 3.8, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Top-left eyebrow + title
+    // Top-left eyebrow + dynamically fitted country title (never collides with map at x=635)
     ctx.fillStyle = "#34c78a";
     ctx.beginPath(); ctx.arc(64, 72, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#d8b16a";
-    ctx.font = "700 16px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("HELP SOMEBODY  ·  FIRST PORTFOLIO WORLD MAP", 82, 78);
+    ctx.font = "700 15.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText("HELP SOMEBODY  ·  FIRST PORTFOLIO WORLD MAP", 82, 78, 535);
 
     ctx.fillStyle = "#f3efe6";
-    ctx.font = "600 54px Georgia, serif";
-    ctx.fillText(c.name, 60, 152);
+    fitFont(ctx, c.name, "600", 54, 28, "Georgia, serif", 545);
+    ctx.fillText(c.name, 60, 152, 548);
 
     ctx.fillStyle = "#a4b0bc";
-    ctx.font = "400 20px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("A " + fmtUsd(state.gift) + " first stock portfolio (age " + state.ageNow + ") → age " + state.targetAge, 60, 190);
+    ctx.font = "400 19.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText("A " + fmtUsd(state.gift) + " first stock portfolio (age " + state.ageNow + ") → age " + state.targetAge, 60, 190, 548);
 
     ctx.fillStyle = "#748292";
     ctx.font = "400 15px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("World Bank GDP/cap (" + c.gdpYear + "): " + fmtUsd(c.gdp) + "  ·  " + (c.region || c.id), 60, 222);
+    ctx.fillText("World Bank GDP/cap (" + c.gdpYear + "): " + fmtUsd(c.gdp) + "  ·  " + (c.region || c.id), 60, 222, 548);
 
     // Three metric boxes
     const boxes = [
@@ -720,13 +1014,13 @@
       ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = "#8c99a8";
       ctx.font = "700 12.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-      ctx.fillText(b.label, bx + 20, by + 30);
+      ctx.fillText(b.label, bx + 20, by + 30, bw - 40);
       ctx.fillStyle = b.color;
-      ctx.font = "600 42px Georgia, serif";
-      ctx.fillText(b.val, bx + 20, by + 84);
+      fitFont(ctx, b.val, "600", 42, 28, "Georgia, serif", bw - 40);
+      ctx.fillText(b.val, bx + 20, by + 84, bw - 40);
       ctx.fillStyle = "#a4b0bc";
-      ctx.font = "400 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-      ctx.fillText(b.sub, bx + 20, by + 112);
+      ctx.font = "400 13.8px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+      ctx.fillText(b.sub, bx + 20, by + 112, bw - 40);
     });
 
     // Bottom compounding curve + campaign callout
@@ -739,13 +1033,12 @@
 
     ctx.fillStyle = "#a4b0bc";
     ctx.font = "600 13px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("COMPOUNDING CURVE · " + state.rateLabel.toUpperCase(), 82, panelY + 26);
+    ctx.fillText("COMPOUNDING CURVE · " + state.rateLabel.toUpperCase(), 82, panelY + 26, 540);
 
     const cx0 = 82, cy0 = panelY + 112, cw = 540, ch = 68;
     ctx.strokeStyle = "rgba(255,255,255,0.12)";
     ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(cx0 + cw, cy0); ctx.stroke();
 
-    // Area fill under curve
     const cGrad = ctx.createLinearGradient(0, cy0 - ch, 0, cy0);
     cGrad.addColorStop(0, "rgba(216, 177, 106, 0.34)");
     cGrad.addColorStop(1, "rgba(52, 199, 138, 0.02)");
@@ -771,7 +1064,6 @@
     }
     ctx.stroke();
 
-    // Start and end dots + labels
     const endY = cy0 - (proj / (proj * 1.08)) * ch;
     ctx.fillStyle = "#eccb89";
     ctx.beginPath(); ctx.arc(cx0 + cw, endY, 5, 0, Math.PI * 2); ctx.fill();
@@ -781,7 +1073,6 @@
     ctx.fillText(fmtUsd(proj) + " (Age " + state.targetAge + ")", cx0 + cw, panelY + 128);
     ctx.textAlign = "left";
 
-    // Right side campaign callout
     ctx.strokeStyle = "rgba(235, 226, 208, 0.12)";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(656, panelY + 18); ctx.lineTo(656, panelY + panelH - 18); ctx.stroke();
@@ -798,7 +1089,6 @@
     ctx.font = "400 15px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText("Campaign by @iqramband · $HELP Solana Token-2022", 684, panelY + 106);
 
-    // Footer bar
     ctx.fillStyle = "#748292";
     ctx.font = "400 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText("Historical market benchmark for illustration, not guaranteed returns · World Bank NY.GDP.PCAP.CD", 60, 622);
@@ -824,6 +1114,7 @@
 
   function copyXCaption() {
     const c = BY_ID.get(state.selectedId);
+    if (!c) return;
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
     const mo = monthsOfGdp(proj, c.gdp);
@@ -833,7 +1124,7 @@
       "Built an interactive world map + live $HELP tracker around @iqramband's campaign: https://jellyjelly.com/helpsomebody\n" +
       "Explore any country: https://beautyofhelin.github.io/help-world-map/";
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => showToast("X caption copied to clipboard!"));
+      navigator.clipboard.writeText(text).then(() => showToast("X caption copied to clipboard!")).catch(() => showToast("Caption ready."));
     } else {
       showToast("Caption ready.");
     }
@@ -856,7 +1147,7 @@
       navigator.clipboard.writeText(HELP_MINT).then(() => {
         lbl.textContent = "Copied!";
         setTimeout(() => { lbl.textContent = "Copy"; }, 2000);
-      });
+      }).catch(() => {});
     }
   });
 
@@ -864,11 +1155,13 @@
     renderMap();
     renderFeaturedStrip();
     renderExplorer();
+    renderHeadToHead();
     renderComparison();
   }
 
   buildWorldMap();
   buildQuickPills();
+  buildCompareSelect();
   buildGiftPresets();
   renderAll();
   fetchLiveHelp();
