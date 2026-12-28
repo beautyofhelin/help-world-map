@@ -289,6 +289,54 @@
         </div>
       </div>
 
+      <div class="price-chart-panel" id="priceChartPanel">
+        <div class="price-chart-head">
+          <div class="price-chart-title">
+            <span class="section-kicker">LIVE PRICE &amp; VOLUME</span>
+            <h3 id="chartPairTitle">HELP/SOL <span class="chart-dex">· loading pool…</span></h3>
+            <div class="chart-meta">
+              <span class="chart-change" id="chartChange">—</span>
+              <span class="chart-range" id="chartRange">High — · Low —</span>
+              <span class="chart-source" id="chartSource">GeckoTerminal Live OHLCV</span>
+            </div>
+          </div>
+          <div class="chart-controls">
+            <div class="chart-seg" role="group" aria-label="Candle timeframe">
+              <button type="button" class="chart-seg-btn" data-tf="5m" aria-pressed="false" title="5-minute candles · last 6 hours">5m</button>
+              <button type="button" class="chart-seg-btn active" data-tf="15m" aria-pressed="true" title="15-minute candles · last 24 hours">15m</button>
+              <button type="button" class="chart-seg-btn" data-tf="1H" aria-pressed="false" title="1-hour candles · since launch">1H</button>
+            </div>
+            <div class="chart-seg" role="group" aria-label="Chart style">
+              <button type="button" class="chart-seg-btn active" data-mode="candles" aria-pressed="true">Candles</button>
+              <button type="button" class="chart-seg-btn" data-mode="line" aria-pressed="false">Line</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-readout" id="chartReadout" aria-live="off">
+          <span class="ro-item ro-time" id="roTime">Latest candle</span>
+          <span class="ro-item"><i>O</i><b id="roOpen">—</b></span>
+          <span class="ro-item"><i>H</i><b id="roHigh">—</b></span>
+          <span class="ro-item"><i>L</i><b id="roLow">—</b></span>
+          <span class="ro-item"><i>C</i><b id="roClose">—</b></span>
+          <span class="ro-item ro-chg" id="roChg"></span>
+          <span class="ro-item"><i>Vol</i><b id="roVol">—</b></span>
+        </div>
+
+        <div class="price-chart-stage" id="priceChartStage">
+          <canvas id="helpPriceChart" role="img" aria-label="Live $HELP price candlestick chart with volume" tabindex="0"></canvas>
+          <div class="chart-overlay" id="chartOverlay"><span class="chart-spinner" aria-hidden="true"></span><span id="chartOverlayText">Loading live $HELP candles…</span></div>
+          <div class="chart-overlay chart-fallback" id="chartFallback" hidden>
+            <span>Live candles are taking a short break.</span>
+            <a id="chartFallbackLink" href="https://dexscreener.com/solana/2is7HzXNGndkc2zRVC4GbUJRqtnUGPiVCSSdv1BJjzgG" target="_blank" rel="noopener noreferrer">Open the live chart on DexScreener ↗</a>
+          </div>
+        </div>
+        <div class="chart-foot">
+          <span id="chartFootNote">Hover or drag across the chart to inspect any candle.</span>
+          <span id="chartUpdated"></span>
+        </div>
+      </div>
+
       <div class="onchain-split">
         <div class="subpanel">
           <div class="subpanel-head">
@@ -351,7 +399,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span>Data: World Bank (<code>NY.GDP.PCAP.CD</code>) · Natural Earth 110m · DexScreener · Solana PublicNode RPC</span>
+      <span>Data: World Bank (<code>NY.GDP.PCAP.CD</code>) · Natural Earth 110m · DexScreener · GeckoTerminal · Solana PublicNode RPC</span>
       <span>Built by <a href="https://github.com/beautyofhelin" target="_blank" rel="noopener noreferrer">beautyofhelin</a> · Open Source</span>
     </div>
   </footer>

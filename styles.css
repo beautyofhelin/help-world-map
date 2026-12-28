@@ -1164,3 +1164,177 @@ code {
   .h2h-weight { font-size: 21px; }
   .h2h-mult-val { font-size: 30px; }
 }
+
+/* === Live $HELP Price & Volume Chart === */
+.price-chart-panel {
+  background:
+    radial-gradient(700px 260px at 0% 0%, rgba(216, 177, 106, 0.07), transparent 60%),
+    radial-gradient(600px 240px at 100% 100%, rgba(52, 199, 138, 0.05), transparent 60%),
+    var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px 10px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.price-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.price-chart-title { min-width: 0; }
+.price-chart-title .section-kicker { display: block; margin-bottom: 3px; }
+.price-chart-title h3 {
+  margin: 0 0 5px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+.price-chart-title h3 .chart-dex {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+.chart-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.chart-change { font-weight: 700; }
+.chart-change.up { color: var(--emerald); }
+.chart-change.down { color: var(--danger); }
+.chart-source {
+  font-size: 10.8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.chart-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chart-seg {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+.chart-seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  font: 600 12px var(--sans);
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.chart-seg-btn:hover { color: var(--ink); }
+.chart-seg-btn.active {
+  background: linear-gradient(180deg, rgba(216, 177, 106, 0.28), rgba(216, 177, 106, 0.16));
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(216, 177, 106, 0.45);
+}
+.chart-seg-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 10px 0 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+  min-height: 30px;
+}
+.ro-item { display: inline-flex; gap: 5px; align-items: baseline; white-space: nowrap; }
+.ro-item i { font-style: normal; color: var(--ink-muted); font-size: 10.8px; font-weight: 700; letter-spacing: 0.04em; }
+.ro-item b { font-weight: 600; color: var(--ink); }
+.ro-time { color: var(--gold-bright); font-weight: 600; min-width: 150px; }
+.ro-chg { font-weight: 700; }
+.ro-chg.up { color: var(--emerald); }
+.ro-chg.down { color: var(--danger); }
+
+.price-chart-stage {
+  position: relative;
+  width: 100%;
+  height: 380px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(17, 24, 33, 0.6), rgba(11, 16, 22, 0.2));
+}
+#helpPriceChart {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+  outline: none;
+}
+#helpPriceChart:focus-visible { box-shadow: inset 0 0 0 2px rgba(216, 177, 106, 0.5); border-radius: 10px; }
+.chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ink-dim);
+  font-size: 13px;
+  background: rgba(11, 16, 22, 0.55);
+  backdrop-filter: blur(2px);
+}
+.chart-overlay[hidden] { display: none; }
+.chart-fallback { flex-direction: column; gap: 8px; text-align: center; padding: 16px; }
+.chart-fallback a { color: var(--gold-bright); font-weight: 600; }
+.chart-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(216, 177, 106, 0.25);
+  border-top-color: var(--gold);
+  animation: chartSpin 0.9s linear infinite;
+}
+@keyframes chartSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .chart-spinner { animation: none; } }
+.chart-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .price-chart-panel { padding: 12px 10px 9px; }
+  .price-chart-head { flex-direction: column; }
+  .chart-controls { width: 100%; justify-content: space-between; }
+  .price-chart-stage { height: 320px; }
+  .chart-readout { gap: 3px 10px; font-size: 11.4px; padding: 6px 8px; }
+  .ro-time { min-width: 0; width: 100%; }
+  .price-chart-title h3 { font-size: 18px; }
+}
