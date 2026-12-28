@@ -5,18 +5,34 @@
   const DEX_URL = "https://api.dexscreener.com/latest/dex/tokens/" + HELP_MINT;
   const RPC_URL = "https://solana-rpc.publicnode.com";
   const GIFT_PRESETS = [10, 25, 50, 100, 250, 500, 1000];
-  const QUICK_ORDER = ["KEN", "NGA", "IND", "BRA", "PHL", "IDN", "MEX", "USA"];
+  const QUICK_ORDER = ["WLD", "IND", "BRA", "NGA", "IDN", "PHL", "MEX", "USA"];
   const COMPARE_IDS = ["KEN", "NGA", "IND", "PHL", "IDN", "BRA", "MEX", "USA"];
 
   const COUNTRIES = Array.isArray(window.WORLD_COUNTRIES) ? window.WORLD_COUNTRIES : [];
   const GDP_COUNTRIES = COUNTRIES.filter((c) => c.gdp && c.gdp > 0);
   const BY_ID = new Map(GDP_COUNTRIES.map((c) => [c.id, c]));
+  // Official World Bank World aggregate (WLD) — the neutral global starting view.
+  const GLOBAL_RAW = window.WORLD_GLOBAL || null;
+  const GLOBAL = GLOBAL_RAW && Number(GLOBAL_RAW.gdpPerCapita || GLOBAL_RAW.gdp) > 0 ? {
+    id: "WLD",
+    name: "Global Average",
+    region: "World · 168 Countries",
+    gdp: Number(GLOBAL_RAW.gdpPerCapita || GLOBAL_RAW.gdp),
+    gdpYear: String(GLOBAL_RAW.year || GLOBAL_RAW.gdpYear || "latest"),
+    isGlobal: true
+  } : null;
+  if (GLOBAL) BY_ID.set("WLD", GLOBAL);
+  function isGlobal(c) { return Boolean(c && c.id === "WLD"); }
+  function regionLabel(c) {
+    if (isGlobal(c)) return "WORLD · 168 COUNTRIES";
+    return (c.region ? c.region + " · " : "") + c.id;
+  }
   const GDP_SORTED = GDP_COUNTRIES.slice().sort((a, b) => a.gdp - b.gdp);
   const ALPHA_SORTED = GDP_COUNTRIES.slice().sort((a, b) => a.name.localeCompare(b.name));
 
   const state = {
-    selectedId: BY_ID.has("KEN") ? "KEN" : (GDP_COUNTRIES[0] ? GDP_COUNTRIES[0].id : "USA"),
-    compareId: BY_ID.has("USA") ? "USA" : (GDP_COUNTRIES[1] ? GDP_COUNTRIES[1].id : "KEN"),
+    selectedId: BY_ID.has("WLD") ? "WLD" : (BY_ID.has("USA") ? "USA" : (GDP_COUNTRIES[0] ? GDP_COUNTRIES[0].id : "USA")),
+    compareId: BY_ID.has("USA") ? "USA" : (GDP_COUNTRIES[1] ? GDP_COUNTRIES[1].id : "USA"),
     regionFilter: "ALL",
     gift: 100,
     ageNow: 0,
@@ -333,7 +349,7 @@
       btn.type = "button";
       btn.className = "pill-btn";
       btn.dataset.id = c.id;
-      btn.textContent = c.name;
+      btn.textContent = isGlobal(c) ? "Global" : c.name;
       btn.addEventListener("click", () => selectCountry(c.id));
       quickPills.appendChild(btn);
     }
@@ -341,7 +357,8 @@
 
   function buildCompareSelect() {
     compareSelectEl.innerHTML = "";
-    for (const c of ALPHA_SORTED) {
+    const compareOptions = GLOBAL ? [GLOBAL].concat(ALPHA_SORTED) : ALPHA_SORTED;
+    for (const c of compareOptions) {
       const opt = document.createElement("option");
       opt.value = c.id;
       opt.textContent = c.name + " (" + fmtUsd(c.gdp) + ")";
@@ -436,8 +453,9 @@
     }
     const yrs = yearsHorizon();
     const proj = compoundValue(state.gift, state.rate, yrs);
-    const matches = ALPHA_SORTED.filter((c) => {
-      const hay = normalizeSearch(c.name + " " + c.id + " " + (c.region || ""));
+    const searchPool = GLOBAL && normalizeSearch("global average world " + GLOBAL.region).includes(q) ? [GLOBAL].concat(ALPHA_SORTED) : ALPHA_SORTED;
+    const matches = searchPool.filter((c) => {
+      const hay = normalizeSearch(c.name + " " + c.id + " " + (c.region || "") + (isGlobal(c) ? " global world" : ""));
       return hay.includes(q);
     }).slice(0, 10);
 
@@ -542,6 +560,9 @@
   function selectCountry(id) {
     if (!BY_ID.has(id)) return;
     state.selectedId = id;
+    // Returning to the Global view restores the default Global Average vs. United States pairing
+    // when the comparison side was itself Global (e.g. after a swap).
+    if (id === "WLD" && state.compareId === "WLD" && BY_ID.has("USA")) state.compareId = "USA";
     renderAll();
   }
 
@@ -553,23 +574,32 @@
       const path = entry.path;
       if (c.gdp) path.style.fill = choroplethColor(monthsOfGdp(proj, c.gdp));
       path.classList.toggle("selected", Boolean(c.gdp && c.id === state.selectedId));
-      path.classList.toggle("compared", Boolean(c.gdp && c.id === state.compareId && c.id !== state.selectedId));
+      path.classList.toggle("compared", Boolean(c.gdp && c.id === state.compareId && c.id !== state.selectedId && state.selectedId !== "WLD"));
     }
 
     const sel = BY_ID.get(state.selectedId);
     if (sel && beaconGroup) {
-      const pt = projectNE1(sel.centroid[0], sel.centroid[1]);
-      beaconGroup.setAttribute("transform", "translate(" + pt[0].toFixed(1) + ", " + pt[1].toFixed(1) + ")");
       const mo = monthsOfGdp(proj, sel.gdp);
-      const rankIdx = GDP_SORTED.findIndex((x) => x.id === sel.id);
-      atlasRankEl.textContent = rankIdx >= 0 ? ("IMPACT RANK #" + (rankIdx + 1) + " OF " + GDP_SORTED.length) : "SELECTED COUNTRY";
-      atlasCountryEl.textContent = sel.name;
-      atlasMetaEl.textContent = fmtMonths(mo) + " of local GDP/cap (" + sel.gdpYear + ")";
+      if (isGlobal(sel) || !Array.isArray(sel.centroid)) {
+        // Global view: clean full-world choropleth, no single country pinned.
+        beaconGroup.style.display = "none";
+        atlasRankEl.textContent = "GLOBAL OVERVIEW · " + GDP_SORTED.length + " COUNTRIES";
+        atlasCountryEl.textContent = "Global Average";
+        atlasMetaEl.textContent = fmtMonths(mo) + " of world GDP/cap (" + sel.gdpYear + ")";
+      } else {
+        const pt = projectNE1(sel.centroid[0], sel.centroid[1]);
+        beaconGroup.setAttribute("transform", "translate(" + pt[0].toFixed(1) + ", " + pt[1].toFixed(1) + ")");
+        beaconGroup.style.display = "block";
+        const rankIdx = GDP_SORTED.findIndex((x) => x.id === sel.id);
+        atlasRankEl.textContent = rankIdx >= 0 ? ("IMPACT RANK #" + (rankIdx + 1) + " OF " + GDP_SORTED.length) : "SELECTED COUNTRY";
+        atlasCountryEl.textContent = sel.name;
+        atlasMetaEl.textContent = fmtMonths(mo) + " of local GDP/cap (" + sel.gdpYear + ")";
+      }
     }
 
     const cmp = BY_ID.get(state.compareId);
     if (cmp && compareBeaconGroup) {
-      if (cmp.id === state.selectedId) {
+      if (cmp.id === state.selectedId || isGlobal(cmp) || state.selectedId === "WLD" || !Array.isArray(cmp.centroid)) {
         compareBeaconGroup.style.display = "none";
       } else {
         const cpt = projectNE1(cmp.centroid[0], cmp.centroid[1]);
@@ -592,9 +622,9 @@
     const gain = proj - state.gift;
     const mo = monthsOfGdp(proj, c.gdp);
 
-    countryRegionEl.textContent = (c.region ? c.region + " · " : "") + c.id;
+    countryRegionEl.textContent = regionLabel(c);
     countryNameEl.textContent = c.name;
-    gdpYearLabelEl.textContent = "World Bank GDP/cap (" + (c.gdpYear || "latest") + ")";
+    gdpYearLabelEl.textContent = (isGlobal(c) ? "World Bank World GDP/cap (" : "World Bank GDP/cap (") + (c.gdpYear || "latest") + ")";
     countryGdpValEl.textContent = fmtUsd(c.gdp);
     giftReadout.textContent = fmtUsd(state.gift);
     ageReadout.textContent = state.ageNow + (state.ageNow === 1 ? " yr" : " yrs");
@@ -607,14 +637,22 @@
     projLabelEl.textContent = "Projected at Age " + state.targetAge;
     projValueEl.textContent = fmtUsd(proj);
     projMultipleEl.textContent = mult.toFixed(1) + "× initial gift · +" + fmtUsd(gain) + " growth";
+    const impactLabelEl = document.getElementById("impactLabel");
+    if (impactLabelEl) impactLabelEl.textContent = isGlobal(c) ? "Global Economic Weight" : "Local Economic Weight";
     impactMonthsEl.textContent = fmtMonths(mo);
-    impactDetailEl.textContent = "of local per-capita GDP (" + c.gdpYear + ")";
+    impactDetailEl.textContent = (isGlobal(c) ? "of global per-capita GDP (" : "of local per-capita GDP (") + c.gdpYear + ")";
 
     const pctAnnual = c.gdp ? ((proj / c.gdp) * 100).toFixed(1) : "—";
-    impactStoryEl.innerHTML =
-      "A <strong>" + fmtUsd(state.gift) + "</strong> gift today for a child in <strong>" + c.name + "</strong> " +
-      "compounds to <strong>" + fmtUsd(proj) + "</strong> by age " + state.targetAge + " at " + (state.rate * 100).toFixed(0) + "%/yr — " +
-      "equal to <strong>" + fmtMonths(mo) + "</strong> (" + pctAnnual + "%) of " + c.name + "'s annual per-capita GDP.";
+    if (isGlobal(c)) {
+      impactStoryEl.innerHTML =
+        "A <strong>" + fmtUsd(state.gift) + "</strong> gift today compounds to <strong>" + fmtUsd(proj) + "</strong> by age " + state.targetAge +
+        " at " + (state.rate * 100).toFixed(0) + "%/yr — equal to <strong>" + fmtMonths(mo) + "</strong> (" + pctAnnual + "%) of global per-capita GDP.";
+    } else {
+      impactStoryEl.innerHTML =
+        "A <strong>" + fmtUsd(state.gift) + "</strong> gift today for a child in <strong>" + c.name + "</strong> " +
+        "compounds to <strong>" + fmtUsd(proj) + "</strong> by age " + state.targetAge + " at " + (state.rate * 100).toFixed(0) + "%/yr — " +
+        "equal to <strong>" + fmtMonths(mo) + "</strong> (" + pctAnnual + "%) of " + c.name + "'s annual per-capita GDP.";
+    }
 
     renderGrowthChart(yrs, proj, c);
   }
@@ -717,7 +755,7 @@
     compareSelectEl.value = b.id;
 
     h2hNameA.textContent = a.name;
-    h2hRegionA.textContent = (a.region ? a.region + " · " : "") + a.id;
+    h2hRegionA.textContent = regionLabel(a);
     h2hMonthsA.textContent = fmtMonths(moA);
     h2hGiftA.textContent = fmtUsd(state.gift);
     h2hProjLabelA.textContent = "Projected (Age " + state.targetAge + ")";
@@ -727,7 +765,7 @@
     h2hBarA.style.width = Math.max(4, Math.round((moA / maxMo) * 100)) + "%";
 
     h2hNameB.textContent = b.name;
-    h2hRegionB.textContent = (b.region ? b.region + " · " : "") + b.id;
+    h2hRegionB.textContent = regionLabel(b);
     h2hMonthsB.textContent = fmtMonths(moB);
     h2hGiftB.textContent = fmtUsd(state.gift);
     h2hProjLabelB.textContent = "Projected (Age " + state.targetAge + ")";
@@ -738,7 +776,7 @@
 
     if (a.id === b.id || !moA || !moB) {
       h2hMultiplierEl.textContent = "1.0×";
-      h2hMultiplierCopyEl.innerHTML = "Same country selected on both sides — pick another country to compare.";
+      h2hMultiplierCopyEl.innerHTML = isGlobal(a) ? "Global Average is selected on both sides — pick a country to compare." : "Same country selected on both sides — pick another country to compare.";
     } else if (moA >= moB) {
       const ratio = moA / moB;
       h2hMultiplierEl.textContent = fmtMultiplier(ratio);
@@ -800,7 +838,7 @@
       const [dexRes, acctRes, sigsRes] = await Promise.all([
         fetch(DEX_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         rpcCall("getAccountInfo", [HELP_MINT, { encoding: "jsonParsed" }]).catch(() => null),
-        rpcCall("getSignaturesForAddress", [HELP_MINT, { limit: 8 }]).catch(() => null)
+        rpcCall("getSignaturesForAddress", [HELP_MINT, { limit: 50 }]).catch(() => null)
       ]);
 
       if (dexRes && Array.isArray(dexRes.pairs) && dexRes.pairs.length) {
@@ -828,7 +866,10 @@
       }
 
       if (Array.isArray(sigsRes)) {
-        state.live.txs = sigsRes.slice(0, 7);
+        // Prefer successful transactions; failed MEV/bot spam otherwise fills the table with red badges.
+        const okTxs = sigsRes.filter((tx) => tx && tx.err === null);
+        const failedTxs = sigsRes.filter((tx) => tx && tx.err !== null);
+        state.live.txs = (okTxs.length >= 7 ? okTxs : okTxs.concat(failedTxs)).slice(0, 7);
       }
 
       renderLiveHelp();
@@ -968,15 +1009,17 @@
       ctx.fill();
       ctx.stroke();
     }
-    const bPt = projectNE1(c.centroid[0], c.centroid[1], mapW, mapH);
-    ctx.strokeStyle = "rgba(255, 244, 214, 0.45)";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "#fff4d6";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 8.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "#fff8e7";
-    ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 3.8, 0, Math.PI * 2); ctx.fill();
+    if (!isGlobal(c) && Array.isArray(c.centroid)) {
+      const bPt = projectNE1(c.centroid[0], c.centroid[1], mapW, mapH);
+      ctx.strokeStyle = "rgba(255, 244, 214, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#fff4d6";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 8.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#fff8e7";
+      ctx.beginPath(); ctx.arc(bPt[0], bPt[1], 3.8, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
     // Top-left eyebrow + dynamically fitted country title (never collides with map at x=635)
@@ -996,12 +1039,12 @@
 
     ctx.fillStyle = "#748292";
     ctx.font = "400 15px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("World Bank GDP/cap (" + c.gdpYear + "): " + fmtUsd(c.gdp) + "  ·  " + (c.region || c.id), 60, 222, 548);
+    ctx.fillText((isGlobal(c) ? "World Bank World GDP/cap (" : "World Bank GDP/cap (") + c.gdpYear + "): " + fmtUsd(c.gdp) + "  ·  " + (c.region || c.id), 60, 222, 548);
 
     // Three metric boxes
     const boxes = [
       { label: "PROJECTED AT AGE " + state.targetAge, val: fmtUsd(proj), sub: (proj / state.gift).toFixed(1) + "× initial gift · +" + fmtUsd(proj - state.gift), color: "#eccb89", border: "rgba(216, 177, 106, 0.42)" },
-      { label: "LOCAL ECONOMIC WEIGHT", val: fmtMonths(mo), sub: "of " + c.name + " annual per-capita GDP", color: "#6ce5b0", border: "rgba(52, 199, 138, 0.42)" },
+      { label: isGlobal(c) ? "GLOBAL ECONOMIC WEIGHT" : "LOCAL ECONOMIC WEIGHT", val: fmtMonths(mo), sub: isGlobal(c) ? "of world annual per-capita GDP" : "of " + c.name + " annual per-capita GDP", color: "#6ce5b0", border: "rgba(52, 199, 138, 0.42)" },
       { label: "LIVE $HELP MARKET CAP", val: fmtCompactUsd(state.live.marketCap), sub: "Price " + fmtPrice(state.live.priceUsd) + " · 24h Vol " + fmtCompactUsd(state.live.vol24h), color: "#f3efe6", border: "rgba(235, 226, 208, 0.18)" }
     ];
 
@@ -1119,8 +1162,8 @@
     const proj = compoundValue(state.gift, state.rate, yrs);
     const mo = monthsOfGdp(proj, c.gdp);
     const text =
-      "A " + fmtUsd(state.gift) + " first stock portfolio gifted to a child in " + c.name + " compounds to ~" + fmtUsd(proj) + " by age " + state.targetAge +
-      " (at historical " + (state.rate * 100).toFixed(0) + "%/yr benchmark) — worth " + fmtMonths(mo) + " of local per-capita GDP.\n\n" +
+      "A " + fmtUsd(state.gift) + " first stock portfolio gifted to a child" + (isGlobal(c) ? "" : " in " + c.name) + " compounds to ~" + fmtUsd(proj) + " by age " + state.targetAge +
+      " (at historical " + (state.rate * 100).toFixed(0) + "%/yr benchmark) — worth " + fmtMonths(mo) + (isGlobal(c) ? " of global per-capita GDP." : " of local per-capita GDP.") + "\n\n" +
       "Built an interactive world map + live $HELP tracker around @iqramband's campaign: https://jellyjelly.com/helpsomebody\n" +
       "Explore any country: https://beautyofhelin.github.io/help-world-map/";
     if (navigator.clipboard && navigator.clipboard.writeText) {

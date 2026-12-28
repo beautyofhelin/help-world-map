@@ -34,7 +34,7 @@
         <div class="panel-head map-head">
           <div class="search-wrap">
             <label class="sr-only" for="countrySearch">Search any country</label>
-            <input id="countrySearch" class="search-input" type="search" placeholder="Search 168 countries (e.g. Kenya, Nigeria, India...)" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchResults" autocomplete="off" />
+            <input id="countrySearch" class="search-input" type="search" placeholder="Search 168 countries (e.g. India, Brazil, Nigeria...)" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchResults" autocomplete="off" />
             <div class="search-results" id="searchResults" role="listbox" hidden></div>
           </div>
           <div class="legend-wrap" aria-label="Map color scale">
@@ -56,9 +56,9 @@
         <div class="map-stage" id="mapStage">
           <svg id="worldMapSvg" viewBox="0 0 960 448" role="img" aria-label="Interactive choropleth world map showing relative impact of a child's first portfolio"></svg>
           <div class="atlas-callout" id="atlasCallout" aria-live="polite">
-            <span class="atlas-kicker" id="atlasRank">SELECTED COUNTRY</span>
-            <strong class="atlas-title" id="atlasCountry">Kenya</strong>
-            <span class="atlas-meta" id="atlasMeta">2.82 mo of local GDP/cap (2025)</span>
+            <span class="atlas-kicker" id="atlasRank">GLOBAL OVERVIEW · 168 COUNTRIES</span>
+            <strong class="atlas-title" id="atlasCountry">Global Average</strong>
+            <span class="atlas-meta" id="atlasMeta">0.46 mo of world GDP/cap (2025)</span>
           </div>
           <div class="map-tooltip" id="mapTooltip" hidden></div>
         </div>
@@ -87,12 +87,12 @@
       <article class="panel explorer-panel">
         <div class="country-banner">
           <div>
-            <div class="country-kicker" id="countryRegion">Sub-Saharan Africa · KEN</div>
-            <h2 class="country-name" id="countryName">Kenya</h2>
+            <div class="country-kicker" id="countryRegion">WORLD · 168 COUNTRIES</div>
+            <h2 class="country-name" id="countryName">Global Average</h2>
           </div>
           <div class="gdp-badge">
-            <span class="gdp-label" id="gdpYearLabel">World Bank GDP/cap (2025)</span>
-            <strong class="gdp-val" id="countryGdpVal">$2,363</strong>
+            <span class="gdp-label" id="gdpYearLabel">World Bank World GDP/cap (2025)</span>
+            <strong class="gdp-val" id="countryGdpVal">$14,437</strong>
           </div>
         </div>
 
@@ -146,8 +146,8 @@
           </div>
           <div class="kpi-card kpi-emerald">
             <span class="kpi-label" id="impactLabel">Local Economic Weight</span>
-            <strong class="kpi-big" id="impactMonths">2.82 mo</strong>
-            <span class="kpi-sub" id="impactDetail">of local per-capita GDP (2025)</span>
+            <strong class="kpi-big" id="impactMonths">0.46 mo</strong>
+            <span class="kpi-sub" id="impactDetail">of global per-capita GDP (2025)</span>
           </div>
         </div>
 
@@ -173,7 +173,7 @@
       <div class="section-head h2h-head">
         <div>
           <span class="section-kicker">SIDE-BY-SIDE COUNTRY COMPARE</span>
-          <h2 class="section-title" id="h2hTitle">Same $100 Gift: Kenya vs. United States</h2>
+          <h2 class="section-title" id="h2hTitle">Same $100 Gift: Global Average vs. United States</h2>
         </div>
         <div class="h2h-controls">
           <label class="h2h-select-label" for="compareSelect">Compare with</label>
@@ -187,26 +187,26 @@
           <div class="h2h-card-top">
             <div>
               <span class="h2h-tag h2h-tag-gold">SELECTED COUNTRY</span>
-              <h3 class="h2h-country" id="h2hNameA">Kenya</h3>
-              <span class="h2h-region" id="h2hRegionA">Sub-Saharan Africa · KEN</span>
+              <h3 class="h2h-country" id="h2hNameA">Global Average</h3>
+              <span class="h2h-region" id="h2hRegionA">WORLD · 168 COUNTRIES</span>
             </div>
             <div class="h2h-weight-box">
-              <strong class="h2h-weight h2h-weight-gold" id="h2hMonthsA">2.82 mo</strong>
+              <strong class="h2h-weight h2h-weight-gold" id="h2hMonthsA">0.46 mo</strong>
               <span class="h2h-weight-sub">of local GDP/cap</span>
             </div>
           </div>
           <div class="h2h-metrics">
             <div class="h2h-metric"><span>Gift Today</span><strong id="h2hGiftA">$100</strong></div>
             <div class="h2h-metric"><span id="h2hProjLabelA">Projected (Age 18)</span><strong id="h2hProjA">$556</strong></div>
-            <div class="h2h-metric"><span id="h2hGdpLabelA">GDP/cap (2025)</span><strong id="h2hGdpA">$2,363</strong></div>
+            <div class="h2h-metric"><span id="h2hGdpLabelA">GDP/cap (2025)</span><strong id="h2hGdpA">$14,437</strong></div>
           </div>
           <div class="h2h-bar-track"><div class="h2h-bar-fill h2h-bar-gold" id="h2hBarA" style="width:100%"></div></div>
         </div>
 
         <div class="h2h-center" aria-live="polite">
           <span class="h2h-mult-kicker">LOCAL WEIGHT MULTIPLIER</span>
-          <strong class="h2h-mult-val" id="h2hMultiplier">38.1×</strong>
-          <p class="h2h-mult-copy" id="h2hMultiplierCopy"><strong>38.1× stronger</strong> local economic weight in Kenya than in United States</p>
+          <strong class="h2h-mult-val" id="h2hMultiplier">6.24×</strong>
+          <p class="h2h-mult-copy" id="h2hMultiplierCopy"><strong>6.24× stronger</strong> local economic weight in Global Average than in United States</p>
         </div>
 
         <div class="h2h-card h2h-card-secondary" id="h2hCardB">
