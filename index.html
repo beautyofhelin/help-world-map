@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Help Somebody · First Portfolio World Map ($HELP)</title>
+  <meta name="description" content="Explore how a child's first stock portfolio compounds across 168 countries using World Bank data, alongside live $HELP on-chain Solana telemetry." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d131a'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23d8b16a' stroke-width='2.6'/%3E%3Cellipse cx='32' cy='32' rx='10' ry='22' fill='none' stroke='%2334c78a' stroke-width='2'/%3E%3Cpath d='M10 32h44M15 21h34M15 43h34' stroke='%23d8b16a' stroke-width='1.8' opacity='.8'/%3E%3Ccircle cx='42' cy='24' r='4.2' fill='%23d8b16a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand-block">
+        <div class="eyebrow-row">
+          <span class="live-dot" id="liveDot" aria-hidden="true"></span>
+          <span class="eyebrow">HELP SOMEBODY · FIRST PORTFOLIO WORLD MAP</span>
+        </div>
+        <h1 class="brand-title">What a Child's First Portfolio Means Across the World</h1>
+        <p class="brand-sub">Click any of 168 countries to see how a small stock gift compounds to age 18 or 25 vs. local per-capita GDP, with live <code>$HELP</code> Solana telemetry.</p>
+      </div>
+      <div class="masthead-actions">
+        <a class="btn btn-gold" href="https://jellyjelly.com/helpsomebody" target="_blank" rel="noopener noreferrer">Gift on JellyJelly ↗</a>
+        <a class="btn btn-ghost" href="https://x.com/iqramband" target="_blank" rel="noopener noreferrer">@iqramband ↗</a>
+        <button class="btn btn-emerald" id="topShareBtn" type="button">Download X Card</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <section class="hero-grid" aria-label="Interactive World Map and Portfolio Compounding Explorer">
+      <!-- Left: Cartographic World Map -->
+      <article class="panel map-panel">
+        <div class="panel-head map-head">
+          <div class="search-wrap">
+            <label class="sr-only" for="countrySearch">Search any country</label>
+            <input id="countrySearch" class="search-input" type="search" placeholder="Search 168 countries (e.g. Turkey, Kenya, India...)" autocomplete="off" />
+            <div class="search-results" id="searchResults" hidden></div>
+          </div>
+          <div class="legend-wrap" aria-label="Map color scale">
+            <span class="legend-label">Local Impact (months of GDP/cap)</span>
+            <div class="legend-scale">
+              <span>&lt;0.5</span>
+              <span class="swatch s1"></span>
+              <span class="swatch s2"></span>
+              <span class="swatch s3"></span>
+              <span class="swatch s4"></span>
+              <span class="swatch s5"></span>
+              <span>6+ mo</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-pills" id="quickPills" role="group" aria-label="Featured countries"></div>
+
+        <div class="map-stage" id="mapStage">
+          <svg id="worldMapSvg" viewBox="0 0 960 448" role="img" aria-label="Interactive choropleth world map showing relative impact of a child's first portfolio"></svg>
+          <div class="atlas-callout" id="atlasCallout" aria-live="polite">
+            <span class="atlas-kicker" id="atlasRank">SELECTED COUNTRY</span>
+            <strong class="atlas-title" id="atlasCountry">Turkey</strong>
+            <span class="atlas-meta" id="atlasMeta">0.36 mo of local GDP/cap · 2025</span>
+          </div>
+          <div class="map-tooltip" id="mapTooltip" hidden></div>
+        </div>
+
+        <!-- Featured 30-Country Region Explorer -->
+        <div class="region-bar">
+          <div class="region-tabs" id="regionTabs" role="tablist" aria-label="Filter featured countries by region">
+            <button type="button" class="rtab active" data-region="ALL">All 30 Featured</button>
+            <button type="button" class="rtab" data-region="Sub-Saharan Africa">Africa</button>
+            <button type="button" class="rtab" data-region="South Asia">South Asia</button>
+            <button type="button" class="rtab" data-region="East Asia & Pacific">East Asia</button>
+            <button type="button" class="rtab" data-region="Latin America">Latin America</button>
+            <button type="button" class="rtab" data-region="Europe & Central Asia">Europe</button>
+            <button type="button" class="rtab" data-region="Middle East & North Africa">MENA</button>
+          </div>
+          <div class="featured-strip" id="featuredStrip" aria-label="Featured countries list"></div>
+        </div>
+
+        <div class="map-foot">
+          <span>Natural Earth I projection · 176 polygons (168 with World Bank GDP/cap)</span>
+          <span>Source: World Bank <code>NY.GDP.PCAP.CD</code></span>
+        </div>
+      </article>
+
+      <!-- Right: Compounding Explorer -->
+      <article class="panel explorer-panel">
+        <div class="country-banner">
+          <div>
+            <div class="country-kicker" id="countryRegion">Europe &amp; Central Asia · TUR</div>
+            <h2 class="country-name" id="countryName">Turkey</h2>
+          </div>
+          <div class="gdp-badge">
+            <span class="gdp-label" id="gdpYearLabel">World Bank GDP/cap (2025)</span>
+            <strong class="gdp-val" id="countryGdpVal">$18,664</strong>
+          </div>
+        </div>
+
+        <div class="controls-block">
+          <div class="control-row-head">
+            <label for="giftSlider">Gift Amount Today</label>
+            <strong class="control-readout" id="giftReadout">$100</strong>
+          </div>
+          <div class="preset-row" id="giftPresets" role="group" aria-label="Gift amount presets"></div>
+          <input id="giftSlider" class="range-slider" type="range" min="10" max="1000" step="5" value="100" />
+
+          <div class="dual-controls">
+            <div class="mini-control">
+              <div class="control-row-head">
+                <label for="ageSlider">Child's Age Today</label>
+                <strong class="control-readout" id="ageReadout">0 yrs</strong>
+              </div>
+              <input id="ageSlider" class="range-slider" type="range" min="0" max="15" step="1" value="0" />
+            </div>
+
+            <div class="mini-control">
+              <div class="control-row-head">
+                <span>Target Age</span>
+                <strong class="control-readout" id="horizonReadout">18 yrs</strong>
+              </div>
+              <div class="seg-group" id="targetAgeGroup" role="group" aria-label="Target age">
+                <button type="button" class="seg-btn active" data-target="18">Age 18</button>
+                <button type="button" class="seg-btn" data-target="25">Age 25</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-block">
+            <div class="control-row-head">
+              <span>Historical Benchmark</span>
+              <span class="bench-note">Illustrative, not guaranteed</span>
+            </div>
+            <div class="seg-group bench-group" id="benchmarkGroup" role="group" aria-label="Historical return benchmark">
+              <button type="button" class="seg-btn active" data-rate="0.10">S&amp;P 500 (~10%)</button>
+              <button type="button" class="seg-btn" data-rate="0.07">Real (~7%)</button>
+              <button type="button" class="seg-btn" data-rate="0.05">Conservative (~5%)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-pair">
+          <div class="kpi-card kpi-gold">
+            <span class="kpi-label" id="projLabel">Projected at Age 18</span>
+            <strong class="kpi-big" id="projValue">$556</strong>
+            <span class="kpi-sub" id="projMultiple">5.6× initial gift · +$456 growth</span>
+          </div>
+          <div class="kpi-card kpi-emerald">
+            <span class="kpi-label" id="impactLabel">Local Economic Weight</span>
+            <strong class="kpi-big" id="impactMonths">0.36 mo</strong>
+            <span class="kpi-sub" id="impactDetail">of local per-capita GDP (2025)</span>
+          </div>
+        </div>
+
+        <p class="impact-story" id="impactStory"></p>
+
+        <div class="chart-wrap">
+          <div class="chart-head">
+            <span class="chart-title">Year-by-Year Compounding Curve</span>
+            <span class="chart-hover-readout" id="chartHoverReadout">Hover curve to inspect any year</span>
+          </div>
+          <svg id="growthChartSvg" viewBox="0 0 460 152" role="img" aria-label="Compounding portfolio growth curve"></svg>
+        </div>
+
+        <div class="share-row">
+          <button type="button" class="btn btn-gold share-btn" id="downloadCardBtn">Download 1200×675 X Card</button>
+          <button type="button" class="btn btn-ghost share-btn" id="copyCaptionBtn">Copy X Caption</button>
+        </div>
+        <div class="copy-toast" id="copyToast" aria-live="polite"></div>
+      </article>
+    </section>
+
+    <section class="panel compare-panel" aria-label="Same gift across the world comparison">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">GLOBAL PURCHASING WEIGHT</span>
+          <h2 class="section-title" id="compareTitle">Same $100 Gift Across the World (Projected at Age 18)</h2>
+        </div>
+        <p class="section-desc">Each bar shows how many months of local annual per-capita GDP (World Bank) the same compounded portfolio represents. Click any country to inspect it.</p>
+      </div>
+      <div class="compare-grid" id="compareGrid"></div>
+    </section>
+
+    <section class="panel onchain-panel" aria-label="Live HELP token on-chain panel">
+      <div class="section-head onchain-head">
+        <div>
+          <span class="section-kicker">LIVE SOLANA ON-CHAIN TELEMETRY · TOKEN-2022</span>
+          <h2 class="section-title">HELP SOMEBODY (<code>$HELP</code>) Live Tracker</h2>
+        </div>
+        <div class="onchain-controls">
+          <button type="button" class="mint-chip" id="copyMintBtn" title="Copy $HELP mint address">
+            <span>Mint: <code>2is7Hz...JjzgG</code></span>
+            <span class="chip-act" id="copyMintLabel">Copy</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshLiveBtn">Refresh Live</button>
+          <span class="sync-stamp" id="liveUpdated">Syncing live…</span>
+        </div>
+      </div>
+
+      <div class="telemetry-grid" id="telemetryGrid">
+        <div class="stat-tile">
+          <span class="stat-k">Live Price</span>
+          <strong class="stat-v" id="helpPrice">—</strong>
+          <span class="stat-s" id="helpChange24h">24h change</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-k">Market Cap</span>
+          <strong class="stat-v" id="helpMcap">—</strong>
+          <span class="stat-s" id="helpFdv">FDV</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-k">24h Volume</span>
+          <strong class="stat-v" id="helpVol24h">—</strong>
+          <span class="stat-s" id="helpTxns24h">Buys / Sells</span>
+          <div class="pressure-bar" aria-label="24h buy vs sell ratio"><div class="pressure-buys" id="pressureBuys" style="width:50%"></div></div>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-k">Liquidity</span>
+          <strong class="stat-v" id="helpLiq">—</strong>
+          <span class="stat-s" id="helpDexLabel">Primary pool</span>
+        </div>
+        <div class="stat-tile stat-tile-wide-mobile">
+          <span class="stat-k">On-Chain Supply</span>
+          <strong class="stat-v" id="helpSupply">—</strong>
+          <span class="stat-s" id="helpAuthorities">Mint / Freeze authority</span>
+        </div>
+      </div>
+
+      <div class="onchain-split">
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <h3>Active Liquidity Pools (DexScreener)</h3>
+            <a id="dexLink" href="https://dexscreener.com/solana/2is7HzXNGndkc2zRVC4GbUJRqtnUGPiVCSSdv1BJjzgG" target="_blank" rel="noopener noreferrer">DexScreener ↗</a>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>DEX / Pair</th>
+                  <th class="num">Liquidity</th>
+                  <th class="num">24h Vol</th>
+                  <th class="num">Link</th>
+                </tr>
+              </thead>
+              <tbody id="poolsBody">
+                <tr><td colspan="4" class="muted-cell">Loading live pools…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="holders-note">
+            <span>Full live holder distribution:</span>
+            <a href="https://solscan.io/token/2is7HzXNGndkc2zRVC4GbUJRqtnUGPiVCSSdv1BJjzgG#holders" target="_blank" rel="noopener noreferrer">Open Live Holders on Solscan ↗</a>
+          </div>
+        </div>
+
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <h3>Recent On-Chain Transactions (Solana RPC)</h3>
+            <a href="https://solscan.io/token/2is7HzXNGndkc2zRVC4GbUJRqtnUGPiVCSSdv1BJjzgG" target="_blank" rel="noopener noreferrer">Solscan ↗</a>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table tx-table">
+              <thead>
+                <tr>
+                  <th>Signature</th>
+                  <th class="num col-slot">Slot</th>
+                  <th>Status</th>
+                  <th class="num">Time</th>
+                </tr>
+              </thead>
+              <tbody id="txsBody">
+                <tr><td colspan="4" class="muted-cell">Loading live Solana transactions…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="honest-banner">
+        <strong>Independent Explorer · Direct Gifts on JellyJelly:</strong>
+        Direct stock-portfolio gifts for kids happen on
+        <a href="https://jellyjelly.com/helpsomebody" target="_blank" rel="noopener noreferrer">jellyjelly.com/helpsomebody</a>
+        (campaign by <a href="https://x.com/iqramband" target="_blank" rel="noopener noreferrer">@iqramband</a>).
+        This page is an independent open-source visual explorer and live <code>$HELP</code> on-chain tracker. Historical return benchmarks are for illustration only and are not financial advice or guaranteed returns.
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Data: World Bank (<code>NY.GDP.PCAP.CD</code>) · Natural Earth 110m · DexScreener · Solana PublicNode RPC</span>
+      <span>Built by <a href="https://github.com/beautyofhelin" target="_blank" rel="noopener noreferrer">beautyofhelin</a> · Open Source</span>
+    </div>
+  </footer>
+
+  <canvas id="shareCanvas" width="1200" height="675" hidden></canvas>
+
+  <script src="./data/world-data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
